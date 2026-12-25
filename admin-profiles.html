@@ -1347,13 +1347,17 @@ async function doRequestOtp() {
   showLoginError('');
   if (!email) { showLoginError('Please enter your email.'); return; }
 
-  // Check staff table first - only super_admin and matchmaker allowed
+  // Ask the database whether this email belongs to an active super_admin or matchmaker. check_staff_login answers
+  // true or false only; this page does NOT read the staff table before sign in.
   try {
-    const r = await fetch(`${SUPABASE_URL}/rest/v1/staff?email=eq.${encodeURIComponent(email)}&is_active=eq.true&role=in.(super_admin,matchmaker,smitten_matchmaker)&select=id,email,role`, {
-      headers: { 'apikey': SUPABASE_ANON, 'Authorization': `Bearer ${SUPABASE_ANON}` }
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/check_staff_login`, {
+      method: 'POST',
+      headers: { 'apikey': SUPABASE_ANON, 'Authorization': `Bearer ${SUPABASE_ANON}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_email: email })
     });
-    const data = await r.json();
-    if (!data.length) { showLoginError('Access denied. Authorized staff only.'); return; }
+    if (!r.ok) throw new Error('check_staff_login failed');
+    const allowed = await r.json();
+    if (allowed !== true) { showLoginError('Access denied. Authorized staff only.'); return; }
 
     // Send OTP — create_user:true so Lisa and future staff get auth users on first login
     const otpRes = await fetch(`${SUPABASE_URL}/auth/v1/otp`, {
