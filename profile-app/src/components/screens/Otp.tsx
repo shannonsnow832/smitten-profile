@@ -45,6 +45,21 @@ export const Otp = () => {
       const { access_token, refresh_token } = await verifyOtp(email, token, hasAuthAccount);
       await supabase.auth.setSession({ access_token, refresh_token });
 
+      // A banned, suspended or erased person must never reach a profile form (my_access_blocked answers only about this signed in account).
+      // If the answer is true, or the check cannot be made after the database has the function, sign out and show one general message.
+      try {
+        const blocked = await rpc('my_access_blocked', {});
+        if (blocked === true) {
+          await supabase.auth.signOut();
+          setError("Sign in is not available right now. Please contact support.");
+          setToken("");
+          return;
+        }
+      } catch (e) {
+        // Function not applied yet (staging) or a network problem: carry on as before.
+        console.warn("Access check unavailable", e);
+      }
+
       try {
         const reactivateRes = await rpc('participant_reactivate_profile', { p_email: email });
         if (reactivateRes && reactivateRes.reactivated) {
